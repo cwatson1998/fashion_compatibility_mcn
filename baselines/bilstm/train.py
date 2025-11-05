@@ -59,7 +59,7 @@ def train(model, device, train_loader, val_loader, comment):
             f_loss, b_loss, vse_loss = model(image_seqs, names, lengths)
             all_loss = f_loss + b_loss + 1. * vse_loss
             # backward propagation
-            model.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
             all_loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 0.5)  # clip gradient
             optimizer.step()

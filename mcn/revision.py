@@ -63,7 +63,7 @@ if __name__ == "__main__":
     # Load model weights
     from model import CompatModel
     model = CompatModel(embed_size=1000, need_rep=True, vocabulary=len(train_dataset.vocabulary)).to(device)
-    model.load_state_dict(torch.load('./model_train_relation_vse_type_cond_scales.pth'))
+    model.load_state_dict(torch.load('./model_train_relation_vse_type_cond_scales.pth', map_location=device))
     model.eval()
     
     print("="*80)

@@ -26,22 +26,33 @@ Published at ACM MM 2019 in Nice, France.
 
 ## Requirements
 
-Ubuntu 16.04, NVIDIA GTX 1080Ti (for batch size 16), python >= 3.5.2
+The modernized stack runs inside the `fashion-modern1` conda environment with Python 3.10.18. To reproduce it:
 
+```bash
+conda create -n fashion-modern1 python=3.10
+conda activate fashion-modern1
+pip install --upgrade pip
+pip install --upgrade setuptools
+pip install --upgrade wheel
+pip install -r modern-requirements.txt
 ```
-torch==1.0.1
-torchvision==0.2.1
-networkx==2.4
-opencv-python==4.2.0.32
-matplotlib==2.2.2
-scikit-learn==0.21.2
+
+After installing, confirm the environment matches our reference setup (It's ok if some things are different, but we used numpy<2 during testing.):
+
+```bash
+python --version     # expected: Python 3.10.18 or similar
+pip list             # torch 2.2.2 / torchvision 0.17.2 / dash 3.2.0 / dbc 2.0.4 / matplotlib 3.10.7 / numpy 1.26.4 / scipy 1.15.3 / scikit-learn 1.7.2 
 ```
+
+See [MODERNIZATION.md](./MODERNIZATION.md) for detailed migration notes from the legacy PyTorch 1.x stack.
 
 ## Usage
 
-1. Download the original [Polyvore](https://github.com/xthan/polyvore/) dataset, then unzip the file and put the `image` directory into `data` folders (or you can create a soft link for it).
+1. Download the original [Polyvore](https://github.com/xthan/polyvore/) dataset, then unzip the file and put the `image` directory into `data` folder. The actual dataset is at kaggle https://www.kaggle.com/datasets/dnepozitek/maryland-polyvore-images/data and you can download it there (it is not actually on github). It should be like 14GB.
 
-2. Train
+The authors say you should do this stuff, but you can also run it as an app (next section).
+
+2. Train (don't do this)
 
    ```sh
    cd mcn
@@ -68,18 +79,33 @@ scikit-learn==0.21.2
    python revision.py
    ```
 
+## Running it as an app in your browser
+The instructions from this are in app/README.md
+
+You should get output like this:
+
+```terminal
+(fashion-modern1) your_username@YourComputer app % python main.py
+Load options...
+Dash is running on http://0.0.0.0:8050/
+```
+# End of Selection
+```
+
+Then you can copy that URL into your web browser and hope it works.
+
 ## Prediction Performance
 
 Pretrained model weights can be found in the links. The train, validation and test split is provided in [data](./data/).
 
-|                                                              |    AUC    |   FITB    |
-| :----------------------------------------------------------- | :-------: | :-------: |
-| Pooling                                                      |   88.35   |   57.28   |
-| Concatenation                                                |   83.40   |   52.91   |
-| Self-attention                                               |   79.65   |   48.60   |
+|                                                                              |    AUC    |   FITB    |
+| :--------------------------------------------------------------------------- | :-------: | :-------: |
+| Pooling                                                                      |   88.35   |   57.28   |
+| Concatenation                                                                |   83.40   |   52.91   |
+| Self-attention                                                               |   79.65   |   48.60   |
 | [BiLSTM](https://drive.google.com/open?id=1WaUP0X-ytZ05HYzeHmdBSzT9gcjF1c46) |   74.82   |   46.02   |
-| [CSN](https://drive.google.com/open?id=1EYwtJBRMFxRDzQs7JNYQhp2TpRF2fw9r) |   84.90   |   57.06   |
-| [Ours](https://drive.google.com/open?id=1WAErKHDmDfamZQt90wAOC5Db04euIeIP) | **91.90** | **64.35** |
+| [CSN](https://drive.google.com/open?id=1EYwtJBRMFxRDzQs7JNYQhp2TpRF2fw9r)    |   84.90   |   57.06   |
+| [Ours](https://drive.google.com/open?id=1WAErKHDmDfamZQt90wAOC5Db04euIeIP)   | **91.90** | **64.35** |
 
 ## Demo
 

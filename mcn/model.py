@@ -104,11 +104,12 @@ class CompatModel(nn.Module):
             out, features, tmasks = self._compute_score(images)
 
         if self.vse_off:
-            vse_loss = torch.tensor(0.)
+            vse_loss = out.new_zeros(())
         else:
             vse_loss = self._compute_vse_loss(names, rep)
         if self.pe_off:
-            tmasks_loss, features_loss = torch.tensor(0.), torch.tensor(0.)
+            tmasks_loss = out.new_zeros(())
+            features_loss = out.new_zeros(())
         else:
             tmasks_loss, features_loss = self._compute_type_repr_loss(tmasks, features)
 

@@ -22,7 +22,8 @@ plt.rc('font',family='Times New Roman')
 
 train_dataset, train_loader, val_dataset, val_loader, test_dataset, test_loader = prepare_dataloaders()
 
-device = torch.device("cuda:0")
+# Torch 2.x: fall back to CPU when CUDA is unavailable to avoid hard crashes.
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Helper funcions
 def loadimg_from_id(ID, root_dir=test_dataset.root_dir):
@@ -64,11 +65,12 @@ def defect_detect(img, model, normalize=True):
     relation = None
     def func_r(module, grad_in, grad_out):
         nonlocal relation
-        relation = grad_in[1].detach()
+        relation = grad_in[1].detach().cpu()
 
+    hooks = []
     for name, module in model.named_modules():
-        if name == 'predictor.0':
-            module.register_backward_hook(func_r)
+        if name == "predictor.0":
+            hooks.append(module.register_full_backward_hook(func_r))
 
     # Forward
     out, *_ = model._compute_score(img)
@@ -81,6 +83,8 @@ def defect_detect(img, model, normalize=True):
     if normalize:
         relation = relation / (relation.max() - relation.min())
     relation += 1e-3
+    for handle in hooks:
+        handle.remove()
     return relation, out.item()
 
 def vec2mat(relation, select):
@@ -191,7 +195,7 @@ def item_diagnosis(relation, select):
     """
     mats = vec2mat(relation, select)
     for m in mats:
-        mask = torch.eye(*m.shape).byte()
+        mask = torch.eye(*m.shape, dtype=torch.bool, device=m.device)
         m.masked_fill_(mask, 0)
     result = torch.cat(mats).sum(dim=0)
     order = [i for i, j in sorted(enumerate(result), key=lambda x:x[1], reverse=True)]

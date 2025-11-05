@@ -27,7 +27,7 @@ train_dataset, train_loader, val_dataset, val_loader, test_dataset, test_loader 
 )
 
 # Device
-device = torch.device("cuda:0")
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Model
 model = CompatModel(embed_size=1000, need_rep=True, vocabulary=len(train_dataset.vocabulary))
@@ -69,7 +69,7 @@ def train(model, device, train_loader, val_loader, comment):
             vse_losses.update(vse_loss.item(), images.shape[0])
 
             # Backpropagation
-            model.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
             total_loss.backward()
             optimizer.step()
             if batch_num % 10 == 0:

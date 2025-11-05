@@ -1,32 +1,30 @@
-import dash
-import dash_core_components as dcc
-import dash_html_components as html
+import base64
+import io
+import json
+import os
+import random
+import re
+import sys
+import time
+
+import numpy as np
+import torch
+from dash import Dash, callback_context, dcc, html
 import dash_bootstrap_components as dbc
 from dash.dependencies import Input, Output, State
-import base64
-import numpy as np
-import matplotlib.pyplot as plt
 from PIL import Image
-import io
-import random
-import time
-import os
-import json
-import sys
-import torch
-import re
 
 sys.path.insert(0, "../mcn")
-import torchvision.transforms as transforms
 from model import CompatModel
 from utils import prepare_dataloaders
-from PIL import Image
+import torchvision.transforms as transforms
 
 data_root = "../data"
 img_root = os.path.join(data_root, "images")
 
 _, _, _, _, test_dataset, _ = prepare_dataloaders(root_dir=img_root, num_workers=1)
-device = torch.device('cpu')
+# Dash app prefers CPU inference but we still respect CUDA if the env provides it.
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model = CompatModel(embed_size=1000, need_rep=True, vocabulary=2757).to(device)
 # Load pretrained weights
 model.load_state_dict(torch.load("../mcn/model_train_relation_vse_type_cond_scales.pth", map_location="cpu"))
@@ -41,11 +39,21 @@ def defect_detect(img, model, normalize=True):
 
     def func_r(module, grad_in, grad_out):
         nonlocal relation
-        relation = grad_in[1].detach()
+        # Torch 1.11+ stops populating weight grads when params are frozen.
+        # Pull the first available tensor grad (input or weight) so that
+        # compatibility mapping still works.
+        grads = [g for g in grad_in if g is not None]
+        if not grads:
+            grads = [g for g in grad_out if g is not None]
+        if not grads:
+            relation = None
+            return
+        relation = grads[0].detach().cpu()
 
+    hooks = []
     for name, module in model.named_modules():
-        if name == 'predictor.0':
-            module.register_backward_hook(func_r)
+        if name == "predictor.0":
+            hooks.append(module.register_full_backward_hook(func_r))
     # Forward
     out  = model._compute_score(img)
     out = out[0]
@@ -55,9 +63,14 @@ def defect_detect(img, model, normalize=True):
     model.zero_grad()
     out.backward(gradient=one_hot, retain_graph=True)
 
+    if relation is None:
+        raise RuntimeError("Unable to capture gradients for diagnosis hook")
+
     if normalize:
         relation = relation / (relation.max() - relation.min())
     relation += 1e-3
+    for handle in hooks:
+        handle.remove()
     return relation, out.item()
 
 def item_diagnosis(relation, select):
@@ -69,7 +82,7 @@ def item_diagnosis(relation, select):
     """
     mats = vec2mat(relation, select)
     for m in mats:
-        mask = torch.eye(*m.shape).byte()
+        mask = torch.eye(*m.shape, dtype=torch.bool, device=m.device)
         m.masked_fill_(mask, 0)
     result = torch.cat(mats).sum(dim=0)
     order = [i for i, j in sorted(enumerate(result), key=lambda x:x[1], reverse=True)]
@@ -155,7 +168,7 @@ def base64_to_image(base64_str):
 
 external_stylesheets = [dbc.themes.BOOTSTRAP]
 
-app = dash.Dash(__name__, external_stylesheets=external_stylesheets)
+app = Dash(__name__, external_stylesheets=external_stylesheets)
 app.title = "Outfit Diagnosis"
 
 server = app.server
@@ -294,7 +307,7 @@ body = dbc.Row([
                 html.Img(id='accessory-img', style={"max-height": "130px", "max-width":"130px", "margin": "5px"}),
             ]),
         ])),
-        dbc.Button("Submit", id="submit-button", block=True),
+        dbc.Button("Submit", id="submit-button", className="w-100"),
         dbc.Card(dbc.CardBody([
             dcc.Loading(id="loading-output", children=[html.Div(html.H5("Output afte submisson"), id="output-state")], type="default")
         ])),
@@ -323,7 +336,7 @@ app.layout = html.Div([
     [State('upload-top', 'filename'),
      State('upload-top', 'last_modified')])
 def update_top(fname, content, name, date):
-    ctx = dash.callback_context
+    ctx = callback_context
     triggered  = ctx.triggered[0]['prop_id']
     if 'upload' in triggered and content is not None:
             content_type, content_string = content.split(',')
@@ -338,7 +351,7 @@ def update_top(fname, content, name, date):
     [State('upload-bottom', 'filename'),
      State('upload-bottom', 'last_modified')])
 def update_bottom(fname, content, name, date):
-    ctx = dash.callback_context
+    ctx = callback_context
     triggered  = ctx.triggered[0]['prop_id']
     if 'upload' in triggered and content is not None:
             content_type, content_string = content.split(',')
@@ -355,7 +368,7 @@ def update_bottom(fname, content, name, date):
     [State('upload-shoe', 'filename'),
      State('upload-shoe', 'last_modified')])
 def update_shoe(fname, content, name, date):
-    ctx = dash.callback_context
+    ctx = callback_context
     triggered  = ctx.triggered[0]['prop_id']
     if 'upload' in triggered and content is not None:
             content_type, content_string = content.split(',')
@@ -372,7 +385,7 @@ def update_shoe(fname, content, name, date):
     [State('upload-bag', 'filename'),
      State('upload-bag', 'last_modified')])
 def update_bag(fname, content, name, date):
-    ctx = dash.callback_context
+    ctx = callback_context
     triggered  = ctx.triggered[0]['prop_id']
     if 'upload' in triggered and content is not None:
             content_type, content_string = content.split(',')
@@ -389,7 +402,7 @@ def update_bag(fname, content, name, date):
     [State('upload-accessory', 'filename'),
      State('upload-accessory', 'last_modified')])
 def update_accessory(fname, content, name, date):
-    ctx = dash.callback_context
+    ctx = callback_context
     triggered  = ctx.triggered[0]['prop_id']
     if 'upload' in triggered and content is not None:
             content_type, content_string = content.split(',')
@@ -502,4 +515,9 @@ def toggle_collapse(n, is_open):
 
 
 if __name__ == "__main__":
-    app.run_server(debug=True, host='0.0.0.0')
+    # Dash 3 renamed run_server() to run(); keep a fallback for older versions.
+    run = getattr(app, "run", None)
+    if callable(run):
+        run(debug=True, host="0.0.0.0")
+    else:
+        app.run_server(debug=True, host="0.0.0.0")

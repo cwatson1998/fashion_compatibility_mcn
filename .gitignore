@@ -26,3 +26,20 @@ venv.bak/
 
 # pickle
 *.pkl
+
+# Dataset assets
+data/image/
+data/images/
+data/*/images/
+
+# Training artifacts
+checkpoints/
+log/
+logs/
+mcn/checkpoints/
+mcn/log/
+
+# Torch weights
+*.pt
+*.ckpt
+*.pth.tar
